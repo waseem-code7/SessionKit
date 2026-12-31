@@ -12,7 +12,12 @@ class SessionStore(ABC):
 
     @abstractmethod
     async def put(self, session_id: str, session_data: Union[Dict[str, Any], str], is_new: bool, ttl: Optional[int]) -> None:
-        """Store session data with optional TTL in seconds"""
+        """Store session data.
+
+        When is_new is True, create the session with the given TTL in seconds.
+        When is_new is False, update the session without changing its remaining
+        TTL, and do nothing if the session no longer exists.
+        """
         pass
 
     @abstractmethod
