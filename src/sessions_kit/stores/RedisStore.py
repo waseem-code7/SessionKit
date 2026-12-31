@@ -1,4 +1,3 @@
-import threading
 from typing import Union, Dict, Any, Optional
 import redis.asyncio as redis
 from redis.asyncio.cluster import ClusterNode
@@ -6,12 +5,7 @@ from sessions_kit.stores.base import SessionStore
 
 
 class RedisStore(SessionStore):
-    _instance = None
-    _lock = threading.Lock()
-
     def __init__(self, host: str, port: int, db: int, cluster_nodes: Optional[list[ClusterNode]], cluster_mode=False, user_session_store: str = "sessions"):
-        if self._initialized:
-            return
         self.client = None
 
         if not cluster_mode:
@@ -19,14 +13,6 @@ class RedisStore(SessionStore):
         else:
             self.client = redis.RedisCluster(startup_nodes=cluster_nodes, decode_responses=False)
         self.user_session_store = user_session_store
-
-    def __new__(cls, *args, **kwargs):
-        if cls._instance is None:
-            with cls._lock:
-                if cls._instance is None:
-                    cls._instance = super().__new__(cls)
-                    cls._initialized = False
-        return cls._instance
 
     def get_store_key(self, session_id):
         return self.user_session_store + ":" + session_id
@@ -40,9 +26,12 @@ class RedisStore(SessionStore):
         if session_id is None or len(session_id) == 0:
             return
         key = self.get_store_key(session_id)
-        await self.client.set(key, session_data)
         if is_new:
-            await self.client.expire(key, ttl)
+            await self.client.set(key, session_data, ex=ttl)
+        else:
+            # A plain SET drops the TTL, which would make the session permanent.
+            # xx stops a slow request from bringing back a deleted session.
+            await self.client.set(key, session_data, keepttl=True, xx=True)
 
     async def touch(self, session_id: str, ttl: int) -> None:
         if await self.exists(session_id):

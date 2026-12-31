@@ -22,19 +22,29 @@ class SessionMiddleware(BaseHTTPMiddleware):
 
     async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
 
-        session_id = request.cookies.get("session_id", None)
+        session_id = request.cookies.get(self.session_manager.config.cookie_name)
         session = await self.session_manager.load_session(session_id)
         request.state.session = session
 
         response: Response = await call_next(request)
 
-        if session.is_new or session.modified:
-            if session.is_new and self.session_manager.should_store_cookie(session):
-                self.set_cookie_in_response(session.session_id, response)
-            await self.session_manager.update_session(session)
+        # Destroyed sessions are only removed, never written back
+        if await self.session_manager.remove_inactive_session(session):
+            self.remove_cookie_from_response(session.session_id, response)
+            return response
 
-        remove_cookie = await self.session_manager.remove_inactive_session(session)
-        if remove_cookie:
-            self.remove_cookie_from_response(session_id, response)
+        rolling = self.session_manager.config.rolling
+
+        # The ID of a new session was never sent to a client, so it can be kept
+        if session.needs_new_id and not session.is_new:
+            await self.session_manager.regenerate_session(session)
+        elif session.is_new or session.modified:
+            await self.session_manager.update_session(session)
+        elif rolling:
+            await self.session_manager.touch_session(session.session_id)
+
+        # Rolling sessions resend the cookie so that its max-age is extended too
+        if (session.is_new and self.session_manager.should_store_cookie(session)) or (rolling and not session.is_new):
+            self.set_cookie_in_response(session.session_id, response)
 
         return response

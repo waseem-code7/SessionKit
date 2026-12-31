@@ -24,8 +24,8 @@ class SessionConfig:
     cookie_httponly: bool = True
     cookie_samesite: Union[Literal["lax", "strict", "none"], None] = "lax"
     rolling: bool = False  # Reset expiry on each request
-    reset_interval_on_touch: int = 10000 # applicable only is rolling is set to True
-    save_uninitialized = False
+    reset_interval_on_touch: Optional[int] = None  # New TTL on each request if rolling is True, defaults to ttl_in_sec
+    save_uninitialized: bool = False  # Persist new sessions that hold no data
 
     def __post_init__(self):
         if self.store is None:
@@ -34,3 +34,5 @@ class SessionConfig:
             self.serializer = JSONSerializer()
         if self.id_generator is None:
             self.id_generator = SecureRandomGenerator()
+        if self.reset_interval_on_touch is None:
+            self.reset_interval_on_touch = self.ttl_in_sec

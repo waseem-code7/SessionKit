@@ -7,6 +7,7 @@ class Session:
         self.is_new = is_new
         self.is_active = True
         self.modified = False
+        self.needs_new_id = False
 
     def __getitem__(self, item: str, default: any = None):
         if self.__contains__(item):
@@ -26,11 +27,35 @@ class Session:
             return True
         return False
 
+    def __iter__(self):
+        # Without this, iteration falls back to __getitem__, which never raises
+        # IndexError, so `for key in session` would loop forever.
+        return iter(self.data)
+
+    def get(self, key: str, default=None):
+        return self.data.get(key, default)
+
+    def keys(self):
+        return self.data.keys()
+
+    def values(self):
+        return self.data.values()
+
+    def items(self):
+        return self.data.items()
+
     def __len__(self):
         return len(self.data)
 
     def __repr__(self):
         return str(self.data)
+
+    def regenerate(self):
+        """Move the data to a new session ID at the end of the request.
+
+        Call this at login, so that an ID issued before login stops working.
+        """
+        self.needs_new_id = True
 
     def destroy(self):
         self.is_active = False
